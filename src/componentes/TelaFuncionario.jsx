@@ -1,6 +1,7 @@
 // Tela do funcionário: botões grandes (COMPRAS/VENDAS/OUTRAS) como na tela do
 // gestor, e o histórico do dia logo abaixo (com edição/exclusão do dia de hoje).
 // Sem MATERIAIS/FECHAR O DIA — tabela de preços e fechamento continuam só com o gestor.
+// Quando quem está no modo funcionário é o admin, aparece a volta ao modo gestor.
 import { useState } from "react";
 import HistoricoDia from "./HistoricoDia";
 import FormCompra from "./FormCompra";
@@ -16,6 +17,7 @@ export default function TelaFuncionario({
   onOutra,
   onEditar,
   onExcluir,
+  onModoGestor,
 }) {
   const [view, setView] = useState("grid"); // 'grid' | 'compra' | 'venda' | 'outras'
   const lista = materiais.materiais;
@@ -90,6 +92,12 @@ export default function TelaFuncionario({
 
       <h2 className="tela-titulo">Histórico de hoje</h2>
       <HistoricoDia dia={dia} onEditar={onEditar} onExcluir={onExcluir} />
+
+      {onModoGestor && (
+        <button className="btn btn-ghost" onClick={onModoGestor}>
+          ← Modo gestor
+        </button>
+      )}
     </>
   );
 }

@@ -5,7 +5,9 @@ import { useState } from "react";
 import { centavosParaReal, gerarTextoResumo, pessoasDoDia, recalcular } from "../dia";
 import { gerarPdfDia, gerarPdfFechamento } from "../pdf";
 
-export default function ResumoDia({ dia, onVoltar }) {
+// `onCorrigirData` (só gestor, só dia fechado) abre a correção da data do dia:
+// o dia inteiro muda de data, sem reabrir o caixa.
+export default function ResumoDia({ dia, onVoltar, onCorrigirData }) {
   const texto = gerarTextoResumo(dia);
   const r = recalcular(dia);
   const fechado = r.quebraDeCaixa != null;
@@ -91,6 +93,11 @@ export default function ResumoDia({ dia, onVoltar }) {
         {fechado && (
           <button className="btn btn-secondary" onClick={() => gerarPdfFechamento(r)}>
             📄 Relatório de fechamento
+          </button>
+        )}
+        {onCorrigirData && (
+          <button className="btn btn-ghost" onClick={onCorrigirData}>
+            📅 Corrigir data do dia
           </button>
         )}
         <p className="dica">

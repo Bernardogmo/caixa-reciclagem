@@ -6,12 +6,12 @@ Glossário do domínio do controle de caixa e da coleta do shopping da reciclage
 
 - **Galpão**: o negócio. Compra materiais recicláveis de quem traz, separa/seleciona e revende.
 - **Shopping**: contrato de coleta de material reciclável fora do galpão. O material recolhido é medido em kg e pago por contrato no **fechamento mensal do shopping**. É um controle **separado do caixa**.
-- **Dia**: o período de operação do caixa. Abre com um **fundo de caixa** em espécie e fecha com um **fechamento do dia**.
+- **Dia**: o período de operação do caixa, identificado pela **data do dia**. Abre com um **fundo de caixa** em espécie e fecha com um **fechamento do dia**. Só existe um dia aberto por vez. O dia fechado é registro definitivo: não reabre, mas a sua **data** pode ser **corrigida** pelo gestor.
 
 ## Pessoas e papéis
 
-- **Gestor** (também chamado de **Admin** ou **Dono**): gerencia o negócio. Registra o **fundo de caixa**, faz o **fechamento do dia**, define o **fundo do dia seguinte**, administra o **catálogo de materiais**, os **contatos**, a **coleta do shopping** e corrige registros do **dia aberto**. No protótipo, **dia fechado fica fechado**; reabertura fica para depois. Mantém também o **backup de dados**.
-- **Funcionário(a)**: registra **compras**, **vendas** e **outras movimentações** do dia, consulta o **histórico** e pode **editar ou excluir** movimentações do **dia de hoje**, sempre com confirmação. De dias anteriores, só visualiza.
+- **Gestor** (também chamado de **Admin** ou **Dono**): gerencia o negócio. **Abre o dia** registrando o **fundo de caixa** com a **data do dia** que escolher, faz o **fechamento do dia**, administra o **catálogo de materiais**, os **contatos**, a **coleta do shopping** e corrige registros do **dia aberto**. Pode também **corrigir a data** de um dia aberto ou fechado. No protótipo, **dia fechado fica fechado**; reabertura fica para depois. Mantém também o **backup de dados**.
+- **Funcionário(a)**: registra **compras**, **vendas** e **outras movimentações** do dia, consulta o **histórico** e pode **editar ou excluir** movimentações do **dia de hoje**, sempre com confirmação. De dias anteriores, só visualiza. Não abre o dia: sem dia aberto, o aplicativo pede que comunique o admin para abrir o dia.
 - **Catador**: pessoa que traz material para o galpão. Pode ser escolhido na **compra**.
 - **Cliente**: pessoa ou empresa que compra material do galpão. Pode ser escolhido na **venda**.
 
@@ -23,13 +23,14 @@ Glossário do domínio do controle de caixa e da coleta do shopping da reciclage
 
 ## Caixa e conferência
 
-- **Fundo de caixa** (termo antigo: **caixa inicial**): dinheiro em espécie deixado no início do dia, contado por **quebra de caixa** — a mesma contagem por cédula e moeda do fechamento. É sempre registrado pelo gestor e **nunca informado como um total digitado**: só vale a contagem por cédula e moeda. Dinheiro colocado ou retirado durante o dia entra como **outra movimentação**. O fundo do dia seguinte é definido depois do **fechamento do dia**, numa tela já preenchida com as quantidades contadas, que o gestor pode ajustar.
+- **Fundo de caixa** (termo antigo: **caixa inicial**): dinheiro em espécie com que o dia abre, contado por **quebra de caixa** — a mesma contagem por cédula e moeda do fechamento. É sempre registrado pelo gestor e **nunca informado como um total digitado**: só vale a contagem por cédula e moeda. Dinheiro colocado ou retirado durante o dia entra como **outra movimentação**. O fundo é registrado na abertura do dia, junto com a **data do dia**: o aplicativo sugere a próxima data útil e a contagem do último fechamento, e o gestor confirma ou ajusta as duas, porque pode haver feriado ou recesso. O fundo sempre pertence ao dia da data escolhida e nunca altera um dia já registrado.
 - **Saldo esperado**: fundo de caixa + entradas − saídas. Deriva das movimentações; é o valor que "deveria" estar na bolsa.
 - **Contagem física**: dinheiro efetivamente contado na bolsa no fechamento, registrado por **quebra de caixa** (quantidade por cédula/moeda). O total é calculado a partir da quebra.
 - **Cédulas e moedas**: as cédulas são de R$ 100, 50, 20, 10, 5 e 2; as moedas de R$ 1, 0,50, 0,25, 0,10 e 0,05. Mesma lista usada na **quebra de caixa**.
 - **Sobra / Falta**: diferença entre a **contagem física** e o **saldo esperado**. Sobra quando contado > esperado; falta quando contado < esperado.
-- **Fechamento do dia**: ato do gestor ao fim do dia — registra a **quebra de caixa** e calcula a diferença (**sobra/falta**). Em seguida, o gestor define o **fundo do próximo dia**, já preenchido com a contagem final e ajustável. No protótipo, o dia fechado fica fechado; não há reabertura.
+- **Fechamento do dia**: ato do gestor ao fim do dia — registra a **quebra de caixa** e calcula a diferença (**sobra/falta**). Depois do fechamento o aplicativo mostra os **dias fechados**, com o dia recém-fechado em destaque. O **fundo** do dia seguinte é registrado na abertura desse dia, não no fechamento. No protótipo, o dia fechado fica fechado; não há reabertura.
 - **Resumo do dia**: o que substitui a planilha — fundo de caixa, movimentações (compras, vendas, outras), contagem física, diferença e totais por material.
+- **Correção da data do dia**: ato do gestor que muda a **data do dia** de um dia registrado — aberto ou fechado — porque o dia foi aberto na data errada. O dia inteiro acompanha a nova data (fundo, lançamentos, fechamento e contagem); nenhum conteúdo muda, só a data. Não é reabertura: um dia fechado continua fechado.
 
 ## Relatórios
 

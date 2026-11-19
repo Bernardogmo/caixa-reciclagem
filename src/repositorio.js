@@ -15,6 +15,7 @@ import {
   doc,
   FieldPath,
   getDoc,
+  getDocFromServer,
   getDocs,
   onSnapshot,
   setDoc,
@@ -122,7 +123,9 @@ function tabelaShoppingPadrao() {
 
 // ------------------------------------------------------------- assinaturas
 
-// meta/geral: qual dia está aberto, fundo do próximo dia e índice de fechados.
+// meta/geral: qual dia está aberto e o índice de dias fechados.
+// `fundoProximoDia` é campo antigo (fundo sem data): só serve de sugestão na
+// abertura; nada grava mais nele.
 export function assinarMeta(aoMudar, aoFalhar) {
   return onSnapshot(
     doc(db, "meta", "geral"),
@@ -211,34 +214,69 @@ export async function garantirMeta() {
   await setDoc(doc(db, "meta", "geral"), { version: 1 }, { merge: true });
 }
 
+// Abre um dia NOVO na data escolhida pelo gestor (não no relógio).
+// A data é conferida antes para não sobrescrever um dia já registrado; offline
+// a conferência pode ficar sem resposta, mas as regras do Firestore recusam
+// trocar um dia fechado por um aberto.
 export async function abrirDia(dia) {
   const d = recalcular(dia);
+  const alvo = doc(db, "dias", d.data);
+  let existe = false;
+  try {
+    existe = (await getDoc(alvo)).exists();
+  } catch (erro) {
+    if (erro?.code !== "unavailable") throw erro;
+  }
+  if (existe) throw new Error("Já existe um dia com essa data.");
   const lote = writeBatch(db);
-  // Sem `movimentacoes` no merge: se outro aparelho já abriu o dia e lançou
-  // algo, o mapa existente fica intacto.
-  lote.set(
-    doc(db, "dias", d.data),
-    {
-      version: 1,
-      data: d.data,
-      status: "aberto",
-      perfilAbertura: d.perfilAbertura ?? null,
-      caixaInicialCentavos: d.caixaInicialCentavos,
-      quebraInicial: d.quebraInicial ?? null,
-      quebraDeCaixa: null,
-      abertoEm: d.abertoEm ?? null,
-      abertoPor: d.abertoPor ?? null,
-      fechadoEm: null,
-      fechadoPor: null,
-    },
-    { merge: true },
-  );
-  // O fundo definido no fechamento foi usado para abrir este dia.
+  lote.set(alvo, diaParaDoc(d));
+  // `fundoProximoDia` era o fundo antigo, sem data: não existe mais.
   lote.set(
     doc(db, "meta", "geral"),
-    { version: 1, diaAberto: d.data, fundoProximoDia: null },
+    { version: 1, diaAberto: d.data, fundoProximoDia: deleteField() },
     { merge: true },
   );
+  await lote.commit();
+}
+
+// Correção da data de um dia já registrado (aberto ou fechado): o dia inteiro
+// acompanha — fundo, lançamentos, fechamento e contagem — sem reabrir nada.
+// A conferência do destino vai ao servidor: aceitar a resposta do cache poderia
+// sobrescrever um dia fechado que só o servidor conhece.
+export async function corrigirDataDoDia({ dia, paraData, indiceDias = [] }) {
+  const destino = doc(db, "dias", paraData);
+  const meta = doc(db, "meta", "geral");
+  let destinoExiste, metaSnap;
+  try {
+    [destinoExiste, metaSnap] = await Promise.all([
+      getDocFromServer(destino).then((snap) => snap.exists()),
+      getDocFromServer(meta),
+    ]);
+  } catch (erro) {
+    if (erro?.code === "unavailable") {
+      throw new Error("Sem internet para conferir a data de destino. Conecte e tente de novo.");
+    }
+    throw erro;
+  }
+  if (destinoExiste) throw new Error("Já existe um dia com essa data.");
+  // Outro aparelho pode ter fechado o dia enquanto esta tela estava aberta.
+  if (dia.status === "aberto" && (metaSnap.data()?.diaAberto || null) !== dia.data) {
+    throw new Error("Este dia não está mais aberto. Feche e abra a tela de novo.");
+  }
+
+  const movido = recalcular({ ...dia, data: paraData });
+  const lote = writeBatch(db);
+  lote.set(destino, diaParaDoc(movido));
+  lote.delete(doc(db, "dias", dia.data));
+  const metaFinal = { version: 1 };
+  if (dia.status === "aberto") {
+    metaFinal.diaAberto = paraData;
+  } else {
+    metaFinal.indiceDias = [...new Set([...indiceDias, paraData])]
+      .filter((data) => data !== dia.data)
+      .sort();
+  }
+  lote.set(meta, metaFinal, { merge: true });
   await lote.commit();
 }
 
@@ -282,15 +320,6 @@ export async function fecharDia(dia, quebra, por) {
     { merge: true },
   );
   await lote.commit();
-}
-
-// Dinheiro que fica na bolsa para o dia seguinte (fica no meta até abrir o dia).
-export async function definirFundoProximoDia({ quebra, origemData, definidoPor }) {
-  await setDoc(
-    doc(db, "meta", "geral"),
-    { fundoProximoDia: { quebra, origemData, definidoPor, definidoEm: agoraISO() } },
-    { merge: true },
-  );
 }
 
 export async function salvarMateriais(lista) {

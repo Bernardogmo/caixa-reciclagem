@@ -19,16 +19,39 @@ app **funciona sem internet** depois do primeiro acesso de cada aparelho.
 | `npm run preview` | serve o `dist/` como em produção |
 | `npm run preview:tablet` | idem, exposto na rede local |
 | `npm run lint` | eslint (hoje acusa `react/prop-types` no repo inteiro) |
+| `npm test` | testes automatizados das datas do dia (Node, sem dependências) |
 
 ## Quem entra e o que vê
 
 - **Funcionário(a)** (`papel: "comum"`): só a tela do funcionário — lança
-  compras, vendas e outras movimentações e vê o histórico do dia.
-- **Gestor(a)** (`papel: "admin"`): escolhe o modo depois do login. No modo
-  funcionário usa a tela simples; no modo gestor tem tudo: fechar o dia,
-  materiais, coletas do shopping, contatos, usuários, backup e dias fechados.
+  compras, vendas e outras movimentações e vê o histórico do dia. Sem dia
+  aberto, aparece **“Comunique o admin para abrir o dia.”**
+- **Gestor(a)** (`papel: "admin"`): cai direto no painel de gestão. Pode
+  trocar para o modo funcionário e voltar quando quiser. No painel tem tudo:
+  abrir e fechar o dia, materiais, coletas do shopping, contatos, usuários,
+  backup e dias fechados.
 
 O nome de quem lançou, editou ou fechou fica gravado em cada registro.
+
+## Abrir e fechar o dia
+
+**Só o gestor abre o dia.** Sábado e domingo não são dias úteis no galpão.
+
+Abrir é uma tela só: a data do novo dia e a grade para montar o fundo de
+caixa inicial. A data vem preenchida com o **próximo dia útil** (fechou
+segunda → sugere terça; fechou sexta → sugere segunda), e a contagem do
+fechamento anterior já vem na grade — é só ajustar o que for necessário. Como
+há feriados e recessos, o gestor pode **trocar a data na mão** antes de abrir.
+O dia novo é sempre um registro novo: o dia anterior, fechado, não é alterado.
+
+Ao fechar o dia, pede-se confirmação; depois o app vai direto para o
+**Histórico de Dias Fechados**, com o dia recém-fechado destacado.
+
+**Corrigir a data.** Se o dia foi aberto na data errada, o gestor corrige: no
+dia aberto, toca na data do cabeçalho; num dia fechado, abre o resumo e usa
+“Corrigir data do dia”. O dia inteiro muda de data — fundo, movimentações e
+fechamento vão junto — e nenhum dia já registrado é sobrescrito (se a data de
+destino já tiver um dia, a correção é recusada).
 
 ## Primeira configuração (uma vez, no console do Firebase)
 
@@ -66,8 +89,10 @@ firebase deploy --only hosting
   internet (ficam no cache do aparelho depois).
 - Cada lançamento é gravado como um campo próprio no banco: duas pessoas
   lançando offline ao mesmo tempo não apagam um o lançamento do outro. Se as
-  duas mexerem na mesma movimentação (ou fecharem o dia juntas), vale a última
-  gravação.
+  duas mexerem na mesma movimentação, vale a última gravação.
+- Só o gestor abre e fecha o dia. Um lançamento feito offline que sincroniza
+  **depois** que o dia já foi fechado é recusado pelo banco — dia fechado é
+  registro definitivo.
 
 ## Dados antigos do app (migração)
 

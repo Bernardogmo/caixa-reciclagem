@@ -7,6 +7,7 @@
     "dev": "vite",
     "dev:tablet": "vite --host",
     "build": "vite build",
+    "test": "node --test \"test/*.test.js\"",
     "lint": "eslint .",
     "preview": "vite preview",
     "preview:tablet": "vite preview --host"

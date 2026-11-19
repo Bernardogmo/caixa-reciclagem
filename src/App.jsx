@@ -18,6 +18,7 @@ import {
   hojeISO,
   novoDia,
   rotuloPerfil,
+  sugerirDataDoFundo,
 } from "./dia";
 import * as dados from "./repositorio";
 import { criarColetas, mesAtualISO, novoMes, recalcularMes } from "./shopping";
@@ -26,14 +27,14 @@ import { MATERIAIS_PADRAO } from "./materiais";
 import { observarMeuUsuario, observarSessao, sair as sairConta } from "./usuarios";
 import { resumoDadosAntigos, temDadosAntigos } from "./migracao";
 import Login from "./componentes/Login";
-import SeletorModo from "./componentes/SeletorModo";
 import SemAcesso from "./componentes/SemAcesso";
-import AberturaDia from "./componentes/AberturaDia";
-import FundoProximoDia from "./componentes/FundoProximoDia";
+import SemDiaAberto from "./componentes/SemDiaAberto";
+import AbrirDia from "./componentes/AbrirDia";
 import TelaFuncionario from "./componentes/TelaFuncionario";
 import TelaDono from "./componentes/TelaDono";
 import FechamentoDia from "./componentes/FechamentoDia";
 import ResumoDia from "./componentes/ResumoDia";
+import CorrigirData from "./componentes/CorrigirData";
 import DiasFechados from "./componentes/DiasFechados";
 import TabelaMateriais from "./componentes/TabelaMateriais";
 import Backup from "./componentes/Backup";
@@ -87,21 +88,41 @@ export default function App() {
   // Contatos (catadores/clientes): só o gestor cadastra, mas os dois perfis
   // podem escolher um nome cadastrado na compra e na venda.
   const [contatos, setContatos] = useState([]);
-  const [overlay, setOverlay] = useState(null); // 'fechamento'|'resumo'|'editar'|'diasFechados'|'materiais'|'backup'|'fundoProximoDia'|'shopping'|'contatos'|'usuarios'|'sair'|null
+  const [overlay, setOverlay] = useState(null); // 'abrirDia'|'fechamento'|'resumo'|'editar'|'diasFechados'|'materiais'|'backup'|'shopping'|'contatos'|'usuarios'|'sair'|null
   const [resumoDe, setResumoDe] = useState(null); // dia exibido no overlay 'resumo'
   const [editando, setEditando] = useState(null); // movimentação do dia aberto em edição
-  // Contagem do último fechamento — só é sugestão enquanto o fundo não foi definido.
-  const [sugestaoFundo, setSugestaoFundo] = useState(null);
+  // Contagem do último fechamento para pré-preencher a abertura (undefined = buscando).
+  const [ultimaFechada, setUltimaFechada] = useState(undefined);
+  // Dia recém-fechado, realçado na lista de dias fechados.
+  const [destaqueDia, setDestaqueDia] = useState(null);
+  // Correção de data: { dia, voltarPara } — de onde a tela de correção foi aberta.
+  const [corrigindo, setCorrigindo] = useState(null);
   // Dados do app antigo (localStorage) ainda não migrados neste aparelho.
   const [migracao, setMigracao] = useState(() => (temDadosAntigos() ? resumoDadosAntigos() : null));
   const [erro, setErro] = useState("");
 
-  // Perfil de uso: comum só usa o funcionário; o admin escolhe depois do login.
-  const perfil = usuario ? (usuario.papel === "admin" ? modo : "funcionario") : null;
+  // Perfil de uso: comum só usa o funcionário; o admin entra direto no gestor
+  // e pode alternar para o modo funcionário.
+  const perfil = usuario ? (usuario.papel === "admin" ? modo || "dono" : "funcionario") : null;
   const nome = usuario?.nome || usuario?.email || "";
   const uid = usuario?.uid || null;
-  const fundoProximoDia = meta?.fundoProximoDia || null;
   const diaAbertoISO = meta?.diaAberto || null;
+  const datasOcupadas = useMemo(() => meta?.indiceDias || [], [meta]);
+  const ultimaDataFechada = useMemo(() => {
+    if (!datasOcupadas.length) return null;
+    return [...datasOcupadas].sort()[datasOcupadas.length - 1];
+  }, [datasOcupadas]);
+  // Sugestão de abertura: próximo dia útil depois do último fechamento (o gestor
+  // ajusta feriado/recesso na tela). A grade vem do último fechamento, ou do
+  // fundo antigo (sem data) que ainda estiver no meta.
+  const fundoLegado = meta?.fundoProximoDia || null;
+  const dataSugerida = sugerirDataDoFundo({
+    ultimaDataFechada,
+    hoje: hojeISO(),
+    datasOcupadas,
+  });
+  const quebraSugerida = ultimaFechada?.quebra || fundoLegado?.quebra || null;
+  const origemData = ultimaFechada?.data || fundoLegado?.origemData || null;
 
   const mesShopping = useMemo(
     () => recalcularMes(mesBruto, tabelaShopping.materiais),
@@ -193,18 +214,18 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, mesShoppingKey]);
 
-  // Sugestão do fundo do próximo dia: contagem física do último fechamento.
+  // Contagem física do último fechamento: só serve para pré-preencher a abertura.
   useEffect(() => {
     if (!uid || meta === undefined) return undefined;
-    if (perfil !== "dono" || meta.diaAberto || meta.fundoProximoDia) {
-      setSugestaoFundo(null);
+    if (perfil !== "dono" || meta.diaAberto) {
+      setUltimaFechada(null);
       return undefined;
     }
     let ativo = true;
     dados
       .ultimaContagemFechada()
       .then((resultado) => {
-        if (ativo) setSugestaoFundo(resultado);
+        if (ativo) setUltimaFechada(resultado);
       })
       .catch(aoFalhar);
     return () => {
@@ -215,11 +236,13 @@ export default function App() {
 
   // ------------------------------------------------------------ ações do dia
 
-  function abrirDiaNovo(caixaInicialCentavos, quebraInicial) {
-    const novo = novoDia(hojeISO(), caixaInicialCentavos, perfil, quebraInicial);
+  // A data vem da tela de abertura (confirmada pelo gestor), nunca do relógio.
+  // O erro sobe para a tela: é ela que mostra "já existe um dia com essa data".
+  async function abrirDiaNovo(dataISO, caixaInicialCentavos, quebraInicial) {
+    const novo = novoDia(dataISO, caixaInicialCentavos, "dono", quebraInicial);
     novo.abertoPor = nome;
-    dados.abrirDia(novo).catch(aoFalhar);
-    setSugestaoFundo(null);
+    await dados.abrirDia(novo);
+    setOverlay(null);
   }
 
   function adicionarCompra({ pessoa, itens }) {
@@ -270,23 +293,26 @@ export default function App() {
     setOverlay(null);
   }
 
+  // Pós-fechamento: a tela vai direto para os dias fechados, com o dia
+  // recém-fechado realçado. A lista só carrega depois que o fechamento gravar
+  // (offline o lote entra no cache na hora, então isso não trava).
   function confirmarFechamento(quebra) {
     if (!dia) return;
-    dados.fecharDia(dia, quebra, nome).catch(aoFalhar);
-    setSugestaoFundo({ quebra, data: dia.data }); // pré-preenche a definição do fundo
-    setOverlay(null);
-  }
-
-  // Grava o fundo definido para o próximo dia (fica no meta até o dia ser aberto).
-  function definirFundoProximoDia(quebra) {
-    if (!sugestaoFundo) return;
+    setDestaqueDia(dia.data);
+    setDiasFechados(null);
+    setOverlay("diasFechados");
     dados
-      .definirFundoProximoDia({ quebra, origemData: sugestaoFundo.data, definidoPor: nome })
-      .catch(aoFalhar);
-    setOverlay(null);
+      .fecharDia(dia, quebra, nome)
+      .then(() => dados.carregarDiasFechados())
+      .then(setDiasFechados)
+      .catch((erroFechamento) => {
+        aoFalhar(erroFechamento);
+        setDiasFechados([]);
+      });
   }
 
   function abrirDiasFechados() {
+    setDestaqueDia(null);
     setDiasFechados(null);
     setOverlay("diasFechados");
     dados
@@ -296,6 +322,30 @@ export default function App() {
         aoFalhar(erroDias);
         setDiasFechados([]);
       });
+  }
+
+  // Correção da data: o dia inteiro muda de data. O repositório confere a data
+  // de destino no servidor antes de gravar (erro sobe para a tela de correção).
+  // Dia aberto: o snapshot do meta troca diaAberto e esta tela acompanha sozinha.
+  // Dia fechado: volta para o resumo já na data nova e atualiza a lista atrás.
+  async function corrigirData(novaData) {
+    if (!corrigindo) return;
+    const alvo = corrigindo.dia;
+    await dados.corrigirDataDoDia({ dia: alvo, paraData: novaData, indiceDias: datasOcupadas });
+    setCorrigindo(null);
+    if (alvo.status === "aberto") {
+      setOverlay(null);
+      return;
+    }
+    const movido = await dados.carregarDia(novaData);
+    setResumoDe(movido);
+    setOverlay("resumo");
+    dados.carregarDiasFechados().then(setDiasFechados).catch(aoFalhar);
+  }
+
+  function voltarDaCorrecao() {
+    setOverlay(corrigindo?.voltarPara || null);
+    setCorrigindo(null);
   }
 
   async function verResumoDeDia(data) {
@@ -373,41 +423,18 @@ export default function App() {
   if (migracao && usuario.papel === "admin") {
     return <MigracaoDados resumo={migracao} onPronto={() => setMigracao(null)} />;
   }
-  if (!perfil) {
-    return <SeletorModo nome={usuario.nome} onEscolher={setModo} onSair={sairDaConta} />;
-  }
   if (meta === undefined) return <TelaCarregando />;
   if (meta.diaAberto && !diaPronto) return <TelaCarregando />;
 
+  const ehAdmin = usuario.papel === "admin";
   const diaAberto = meta.diaAberto ? dia : null;
-
-  if (!diaAberto) {
-    return (
-      <div className="app">
-        <AvisoSemInternet />
-        <AberturaDia
-          // Remonta a grade quando o fundo é definido (useState não realimenta da prop).
-          key={fundoProximoDia ? fundoProximoDia.definidoEm : "sem-fundo"}
-          onAbrir={abrirDiaNovo}
-          fundo={fundoProximoDia}
-          sugestaoFundo={perfil === "dono" ? sugestaoFundo : null}
-          onDefinirFundo={() => setOverlay("fundoProximoDia")}
-        />
-        {overlay === "fundoProximoDia" && sugestaoFundo && (
-          <FundoProximoDia
-            quebraInicial={sugestaoFundo.quebra}
-            origemData={sugestaoFundo.data}
-            onDefinir={definirFundoProximoDia}
-            onPular={() => setOverlay(null)}
-          />
-        )}
-      </div>
-    );
-  }
+  // Sem dia aberto, o admin cai no painel de gerenciamento mesmo que estivesse
+  // no modo funcionário — é dali que o dia se abre.
+  const perfilNaTela = !diaAberto && ehAdmin ? "dono" : perfil;
 
   // No dia de hoje os dois perfis editam/excluem (sempre com confirmação);
   // dia fechado é somente leitura.
-  const tela =
+  const tela = diaAberto ? (
     perfil === "dono" ? (
       <TelaDono
         dia={diaAberto}
@@ -429,6 +456,7 @@ export default function App() {
         onAbrirShopping={abrirShopping}
         onAbrirContatos={() => setOverlay("contatos")}
         onAbrirUsuarios={() => setOverlay("usuarios")}
+        onModoFuncionario={() => setModo("funcionario")}
       />
     ) : (
       <TelaFuncionario
@@ -440,18 +468,51 @@ export default function App() {
         onOutra={adicionarOutra}
         onEditar={iniciarEdicao}
         onExcluir={excluirMovimentacao}
+        onModoGestor={ehAdmin ? () => setModo("dono") : undefined}
       />
-    );
+    )
+  ) : perfilNaTela === "dono" ? (
+    <TelaDono
+      dia={null}
+      materiais={materiais}
+      onAbrirDia={() => setOverlay("abrirDia")}
+      onAbrirMateriais={() => setOverlay("materiais")}
+      onAbrirShopping={abrirShopping}
+      onAbrirContatos={() => setOverlay("contatos")}
+      onAbrirUsuarios={() => setOverlay("usuarios")}
+      onAbrirDiasFechados={abrirDiasFechados}
+      onAbrirBackup={() => setOverlay("backup")}
+    />
+  ) : (
+    <SemDiaAberto />
+  );
 
   return (
     <div className="app">
       <AvisoSemInternet />
       <header className="app-header">
         <div className="app-header-info">
-          <div className="app-header-data">{formatarData(diaAberto.data)}</div>
+          <div className="app-header-data">
+            {diaAberto && perfilNaTela === "dono" ? (
+              // O gestor toca na data para corrigir o dia (feriado/recesso).
+              <button
+                className="btn-data"
+                onClick={() => {
+                  setCorrigindo({ dia: diaAberto, voltarPara: null });
+                  setOverlay("corrigirData");
+                }}
+              >
+                {formatarData(diaAberto.data)} <span aria-hidden="true">✏️</span>
+              </button>
+            ) : diaAberto ? (
+              formatarData(diaAberto.data)
+            ) : (
+              "Sem dia aberto"
+            )}
+          </div>
           <div className="app-header-perfil">
             {nome ? `${nome} · ` : ""}
-            {rotuloPerfil(perfil)}
+            {rotuloPerfil(perfilNaTela)}
           </div>
         </div>
         <button className="btn-trocar" onClick={() => setOverlay("sair")}>
@@ -461,11 +522,13 @@ export default function App() {
 
       <main className="app-main">
         {erro && <p className="aviso-erro">{erro}</p>}
-        <div className="saldo">
-          <div className="saldo-rotulo">SALDO ESPERADO</div>
-          <div className="saldo-valor">{centavosParaReal(diaAberto.saldoEsperadoCentavos)}</div>
-          <p className="saldo-dica">O dinheiro que deveria estar na bolsa neste momento.</p>
-        </div>
+        {diaAberto && (
+          <div className="saldo">
+            <div className="saldo-rotulo">SALDO ESPERADO</div>
+            <div className="saldo-valor">{centavosParaReal(diaAberto.saldoEsperadoCentavos)}</div>
+            <p className="saldo-dica">O dinheiro que deveria estar na bolsa neste momento.</p>
+          </div>
+        )}
         {tela}
       </main>
 
@@ -488,10 +551,45 @@ export default function App() {
           </div>
         </div>
       )}
-      {overlay === "fechamento" && (
+      {overlay === "abrirDia" && (
+        <AbrirDia
+          // Quando a contagem do último fechamento chega, a tela remonta com a
+          // data e a grade sugeridas.
+          key={ultimaFechada === undefined ? "buscando" : "pronto"}
+          dataSugerida={dataSugerida}
+          quebraSugerida={quebraSugerida}
+          origemData={origemData}
+          datasOcupadas={datasOcupadas}
+          onAbrir={abrirDiaNovo}
+          onVoltar={() => setOverlay(null)}
+        />
+      )}
+      {overlay === "fechamento" && diaAberto && (
         <FechamentoDia dia={diaAberto} onFechar={confirmarFechamento} onVoltar={() => setOverlay(null)} />
       )}
-      {overlay === "resumo" && <ResumoDia dia={resumoDe} onVoltar={() => setOverlay(null)} />}
+      {overlay === "resumo" && resumoDe && (
+        <ResumoDia
+          dia={resumoDe}
+          onVoltar={() => setOverlay(null)}
+          onCorrigirData={
+            perfilNaTela === "dono" && resumoDe.status === "fechado"
+              ? () => {
+                  setCorrigindo({ dia: resumoDe, voltarPara: "resumo" });
+                  setOverlay("corrigirData");
+                }
+              : undefined
+          }
+        />
+      )}
+      {overlay === "corrigirData" && corrigindo && (
+        <CorrigirData
+          key={corrigindo.dia.data}
+          dia={corrigindo.dia}
+          datasOcupadas={datasOcupadas}
+          onCorrigir={corrigirData}
+          onVoltar={voltarDaCorrecao}
+        />
+      )}
       {overlay === "editar" && editando && (
         <div className="overlay">
           <div className="overlay-header">
@@ -543,7 +641,12 @@ export default function App() {
         </div>
       )}
       {overlay === "diasFechados" && diasFechados !== null && (
-        <DiasFechados dias={diasFechados} onAbrir={verResumoDeDia} onVoltar={() => setOverlay(null)} />
+        <DiasFechados
+          dias={diasFechados}
+          destaque={destaqueDia}
+          onAbrir={verResumoDeDia}
+          onVoltar={() => setOverlay(null)}
+        />
       )}
       {overlay === "materiais" && (
         <TabelaMateriais tabela={materiais} onSalvar={salvarMateriais} onVoltar={() => setOverlay(null)} />

@@ -64,6 +64,65 @@ export function hojeISO() {
   return `${d.getFullYear()}-${mes}-${dia}`;
 }
 
+// ---- Datas do dia de caixa ----
+// Tudo em "AAAA-MM-DD" de calendário LOCAL: os Date são montados com
+// ano/mês/dia direto, sem passar por UTC (senão o fuso pode virar o dia).
+
+// "2026-08-14" + 3 → "2026-08-17"
+export function somarDiasISO(iso, dias) {
+  const [ano, mes, dia] = iso.split("-").map(Number);
+  const d = new Date(ano, mes - 1, dia + (dias || 0));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// Sábado e domingo não são dia útil (o galpão não abre).
+export function ehDiaUtil(iso) {
+  const [ano, mes, dia] = iso.split("-").map(Number);
+  const dow = new Date(ano, mes - 1, dia).getDay();
+  return dow >= 1 && dow <= 5;
+}
+
+// Primeiro dia útil depois de `iso` (sexta → segunda; sábado → segunda).
+export function proximoDiaUtil(iso) {
+  let candidato = somarDiasISO(iso, 1);
+  while (!ehDiaUtil(candidato)) candidato = somarDiasISO(candidato, 1);
+  return candidato;
+}
+
+// Data sugerida para o fundo: o dia seguinte ao último fechamento (no primeiro
+// dia, hoje), nunca no passado, pulando fim de semana e datas já ocupadas.
+// Feriado/recesso não entra no cálculo: o gestor ajusta a data na tela.
+export function sugerirDataDoFundo({ ultimaDataFechada, hoje, datasOcupadas = [] }) {
+  const ocupadas = new Set(datasOcupadas);
+  let candidato = ultimaDataFechada ? proximoDiaUtil(ultimaDataFechada) : hoje;
+  if (hoje > candidato) candidato = hoje;
+  while (!ehDiaUtil(candidato) || ocupadas.has(candidato)) {
+    candidato = somarDiasISO(candidato, 1);
+  }
+  return candidato;
+}
+
+// Data digitada pelo gestor: formato válido (30/02 não passa) e desocupada.
+// Pode ser no passado ou no futuro — feriado, recesso e abertura retroativa
+// são decisão do gestor.
+export function validarDataDisponivel(novaData, datasOcupadas = []) {
+  if (!novaData) return "Escolha a data do dia.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(novaData) || somarDiasISO(novaData, 0) !== novaData) {
+    return "Data inválida.";
+  }
+  if (datasOcupadas.includes(novaData)) return "Já existe um dia com essa data.";
+  return null;
+}
+
+// Correção da data: diferente da abertura, a data atual não conta como ocupada
+// (o dia está nela), mas a própria data atual não é uma correção.
+export function validarCorrecaoData({ dataAtual, novaData, datasOcupadas = [] }) {
+  // A ordem importa: um dia fechado está no indiceDias, então "é a própria
+  // data" precisa vir antes da checagem de data ocupada.
+  if (novaData === dataAtual) return "O dia já está nessa data.";
+  return validarDataDisponivel(novaData, datasOcupadas);
+}
+
 // "2026-08-14" → "sexta, 14/08"
 export function formatarData(iso) {
   const [ano, mes, dia] = iso.split("-").map(Number);
