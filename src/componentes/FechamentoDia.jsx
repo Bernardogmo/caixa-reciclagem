@@ -1,12 +1,33 @@
 // Fechamento do dia: quebra de caixa (qtd por cédula/moeda), CONTADO/ESPERADO/
 // DIFERENÇA ao vivo e FECHAR O DIA. A grade é a mesma da abertura do dia.
+// Também serve para o gestor corrigir a contagem de um dia já fechado: aí a
+// grade vem preenchida com a contagem gravada (quebraInicial).
 import { useState } from "react";
-import { calcularQuebraTotal, centavosParaReal, quantidadesVazias, quebraDeQuantidades } from "../dia";
+import {
+  calcularQuebraTotal,
+  centavosParaReal,
+  quantidadesDeQuebra,
+  quantidadesVazias,
+  quebraDeQuantidades,
+} from "../dia";
 import QuebraDeCaixa from "./QuebraDeCaixa";
 
-export default function FechamentoDia({ dia, onFechar, onVoltar }) {
+const DICA_FECHAMENTO =
+  "Conte o dinheiro que está na bolsa agora e lance a quantidade de cada cédula e moeda. O aplicativo compara com o que deveria ter.";
+
+export default function FechamentoDia({
+  dia,
+  onFechar,
+  onVoltar,
+  quebraInicial = null,
+  titulo = "Fechamento do dia",
+  rotuloBotao = "✔ FECHAR O DIA",
+  dica = DICA_FECHAMENTO,
+}) {
   // Qtds digitadas por denominação (chave = centavos); string pro input.
-  const [qtds, setQtds] = useState(quantidadesVazias);
+  const [qtds, setQtds] = useState(() =>
+    quebraInicial ? quantidadesDeQuebra(quebraInicial) : quantidadesVazias(),
+  );
 
   const quebra = quebraDeQuantidades(qtds);
   const contado = calcularQuebraTotal(quebra);
@@ -24,10 +45,10 @@ export default function FechamentoDia({ dia, onFechar, onVoltar }) {
         <button className="btn-voltar" onClick={onVoltar}>
           ← Voltar
         </button>
-        <p className="overlay-titulo">Fechamento do dia</p>
+        <p className="overlay-titulo">{titulo}</p>
       </div>
       <div className="overlay-corpo">
-        <p className="dica">Conte o dinheiro que está na bolsa agora e lance a quantidade de cada cédula e moeda. O aplicativo compara com o que deveria ter.</p>
+        <p className="dica">{dica}</p>
 
         <div className="saldo">
           <p className="saldo-rotulo">Saldo esperado</p>
@@ -54,7 +75,7 @@ export default function FechamentoDia({ dia, onFechar, onVoltar }) {
         <p className="dica">Sobra: tem mais do que deveria. Falta: tem menos.</p>
 
         <button className="btn btn-success" onClick={() => onFechar(quebra)}>
-          ✔ FECHAR O DIA
+          {rotuloBotao}
         </button>
       </div>
     </div>

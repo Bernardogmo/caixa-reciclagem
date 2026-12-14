@@ -196,8 +196,8 @@ export function criarOutra({ direcao, descricao, valorCentavos, registradoPor, d
 }
 
 // Edição de movimentação do dia: troca só os campos editáveis, mantendo id e
-// timestamp originais e marcando quem alterou. Só é usada no dia aberto —
-// dia fechado é somente leitura.
+// timestamp originais e marcando quem alterou. Vale para o dia aberto e,
+// só para o gestor, para a correção de um dia fechado.
 export function atualizarMovimentacao(m, dados, por) {
   const alteradoEm = new Date().toISOString();
   if (m.tipo === "compra") {
@@ -414,6 +414,11 @@ export function gerarTextoResumo(dia) {
     ? ` | Fechado às ${formatarHora(r.fechadoEm)} por ${nomeDeQuemFez(r.fechadoPor) || rotuloPerfil(r.fechadoPor)}`
     : " | (em aberto)";
   linhas.push(`${abriu}${fechou}`);
+  if (r.corrigidoEm) {
+    linhas.push(
+      `Corrigido em ${new Date(r.corrigidoEm).toLocaleDateString("pt-BR")} às ${formatarHora(r.corrigidoEm)} por ${nomeDeQuemFez(r.corrigidoPor) || "—"}`,
+    );
+  }
   linhas.push("");
   linhas.push(`CAIXA INICIAL: ${centavosParaReal(r.caixaInicialCentavos)}`);
   linhas.push("");

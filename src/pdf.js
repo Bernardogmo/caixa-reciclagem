@@ -73,7 +73,10 @@ function linhaMov(m) {
 function statusDia(dia) {
   const status = dia.status === "fechado" ? "Dia fechado" : "Dia aberto";
   const quando = dia.fechadoEm ? ` em ${new Date(dia.fechadoEm).toLocaleString("pt-BR")}` : "";
-  return `${status}${quando}`;
+  const corrigido = dia.corrigidoEm
+    ? ` · corrigido em ${new Date(dia.corrigidoEm).toLocaleString("pt-BR")}`
+    : "";
+  return `${status}${quando}${corrigido}`;
 }
 
 function statusMes(mes) {

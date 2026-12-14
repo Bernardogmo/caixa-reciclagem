@@ -33,6 +33,7 @@ import FundoProximoDia from "./componentes/FundoProximoDia";
 import TelaFuncionario from "./componentes/TelaFuncionario";
 import TelaDono from "./componentes/TelaDono";
 import FechamentoDia from "./componentes/FechamentoDia";
+import IncluirLancamento from "./componentes/IncluirLancamento";
 import ResumoDia from "./componentes/ResumoDia";
 import DiasFechados from "./componentes/DiasFechados";
 import TabelaMateriais from "./componentes/TabelaMateriais";
@@ -87,9 +88,13 @@ export default function App() {
   // Contatos (catadores/clientes): só o gestor cadastra, mas os dois perfis
   // podem escolher um nome cadastrado na compra e na venda.
   const [contatos, setContatos] = useState([]);
-  const [overlay, setOverlay] = useState(null); // 'fechamento'|'resumo'|'editar'|'diasFechados'|'materiais'|'backup'|'fundoProximoDia'|'shopping'|'contatos'|'usuarios'|'sair'|null
+  const [overlay, setOverlay] = useState(null); // 'fechamento'|'resumo'|'editar'|'incluirFechado'|'corrigirContagem'|'diasFechados'|'materiais'|'backup'|'fundoProximoDia'|'shopping'|'contatos'|'usuarios'|'sair'|null
   const [resumoDe, setResumoDe] = useState(null); // dia exibido no overlay 'resumo'
-  const [editando, setEditando] = useState(null); // movimentação do dia aberto em edição
+  const [editando, setEditando] = useState(null); // movimentação em edição
+  // Data do dia fechado aberto no resumo (null = resumo do dia aberto) e, na
+  // edição, a data do dia fechado que está sendo corrigido.
+  const [diaFechadoData, setDiaFechadoData] = useState(null);
+  const [edicaoFechadaData, setEdicaoFechadaData] = useState(null);
   // Contagem do último fechamento — só é sugestão enquanto o fundo não foi definido.
   const [sugestaoFundo, setSugestaoFundo] = useState(null);
   // Dados do app antigo (localStorage) ainda não migrados neste aparelho.
@@ -193,6 +198,22 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, mesShoppingKey]);
 
+  // Dia fechado aberto no resumo: acompanha ao vivo (correções do gestor).
+  useEffect(() => {
+    if (!uid || !diaFechadoData) return undefined;
+    return dados.assinarDia(
+      diaFechadoData,
+      (d) => {
+        if (d) setResumoDe(d);
+        else {
+          setDiaFechadoData(null);
+          setOverlay(null);
+        }
+      },
+      aoFalhar,
+    );
+  }, [uid, diaFechadoData]);
+
   // Sugestão do fundo do próximo dia: contagem física do último fechamento.
   useEffect(() => {
     if (!uid || meta === undefined) return undefined;
@@ -222,52 +243,91 @@ export default function App() {
     setSugestaoFundo(null);
   }
 
-  function adicionarCompra({ pessoa, itens }) {
-    if (!dia) return;
+  // Para onde vai o lançamento: o dia aberto ou, na correção feita pelo
+  // gestor, o dia fechado aberto no resumo (dataFechada). A correção grava
+  // também quem corrigiu.
+  function destino(dataFechada) {
+    if (dataFechada) return { data: dataFechada, opcoes: { correcaoPor: nome } };
+    return dia ? { data: dia.data, opcoes: {} } : null;
+  }
+
+  function adicionarCompra({ pessoa, itens }, dataFechada = null) {
+    const alvo = destino(dataFechada);
+    if (!alvo) return;
     // Preço fotocopiado por item a partir da tabela atual (fallback: o que o form já trouxe).
     const comPreco = itens.map((i) => {
       const mat = materiais.materiais.find((m) => m.nome === i.material);
       return { ...i, precoPorKgCentavos: mat ? mat.precoPorKgCentavos : i.precoPorKgCentavos };
     });
-    const m = criarCompra({ pessoa, itens: comPreco, registradoPor: nome, data: dia.data });
-    dados.adicionarMovimentacao(dia.data, m).catch(aoFalhar);
+    const m = criarCompra({ pessoa, itens: comPreco, registradoPor: nome, data: alvo.data });
+    dados.adicionarMovimentacao(alvo.data, m, alvo.opcoes).catch(aoFalhar);
   }
 
-  function adicionarVenda({ pessoa, itens, ajusteTotalCentavos }) {
-    if (!dia) return;
-    const v = criarVenda({ pessoa, itens, ajusteTotalCentavos, registradoPor: nome, data: dia.data });
-    dados.adicionarMovimentacao(dia.data, v).catch(aoFalhar);
+  function adicionarVenda({ pessoa, itens, ajusteTotalCentavos }, dataFechada = null) {
+    const alvo = destino(dataFechada);
+    if (!alvo) return;
+    const v = criarVenda({ pessoa, itens, ajusteTotalCentavos, registradoPor: nome, data: alvo.data });
+    dados.adicionarMovimentacao(alvo.data, v, alvo.opcoes).catch(aoFalhar);
   }
 
-  function adicionarOutra({ direcao, descricao, valorCentavos }) {
-    if (!dia) return;
-    const o = criarOutra({ direcao, descricao, valorCentavos, registradoPor: nome, data: dia.data });
-    dados.adicionarMovimentacao(dia.data, o).catch(aoFalhar);
+  function adicionarOutra({ direcao, descricao, valorCentavos }, dataFechada = null) {
+    const alvo = destino(dataFechada);
+    if (!alvo) return;
+    const o = criarOutra({ direcao, descricao, valorCentavos, registradoPor: nome, data: alvo.data });
+    dados.adicionarMovimentacao(alvo.data, o, alvo.opcoes).catch(aoFalhar);
   }
 
-  function excluirMovimentacao(id) {
-    if (!dia) return;
-    dados.removerMovimentacao(dia.data, id).catch(aoFalhar);
+  function excluirMovimentacao(id, dataFechada = null) {
+    const alvo = destino(dataFechada);
+    if (!alvo) return;
+    dados.removerMovimentacao(alvo.data, id, alvo.opcoes).catch(aoFalhar);
   }
 
-  // Edição só no dia aberto (dia fechado é somente leitura). A movimentação
-  // original é guardada enquanto o formulário está aberto.
-  function iniciarEdicao(m) {
+  // Edição no dia aberto (os dois perfis) ou num dia fechado (só o gestor,
+  // pelo resumo). A movimentação original é guardada enquanto o formulário
+  // está aberto; ao sair, volta para onde a edição começou.
+  function iniciarEdicao(m, dataFechada = null) {
     setEditando(m);
+    setEdicaoFechadaData(dataFechada);
     setOverlay("editar");
   }
 
   function salvarEdicao(novosDados) {
-    if (!dia || !editando) return;
+    const alvo = destino(edicaoFechadaData);
+    if (!alvo || !editando) return;
     const atualizada = atualizarMovimentacao(editando, novosDados, nome);
-    dados.substituirMovimentacao(dia.data, atualizada).catch(aoFalhar);
-    setEditando(null);
-    setOverlay(null);
+    dados.substituirMovimentacao(alvo.data, atualizada, alvo.opcoes).catch(aoFalhar);
+    fecharEdicao();
   }
 
   function fecharEdicao() {
     setEditando(null);
-    setOverlay(null);
+    setOverlay(edicaoFechadaData ? "resumo" : null);
+    setEdicaoFechadaData(null);
+  }
+
+  // ---- Correção de dia fechado (gestor) ----
+  function incluirNoDiaFechado(adicionar) {
+    return (dadosForm) => {
+      adicionar(dadosForm, diaFechadoData);
+      setOverlay("resumo");
+    };
+  }
+
+  function salvarContagemCorrigida(quebra) {
+    if (!diaFechadoData) return;
+    dados.corrigirContagemFechamento(diaFechadoData, quebra, nome).catch(aoFalhar);
+    setOverlay("resumo");
+  }
+
+  function fecharResumo() {
+    if (diaFechadoData) {
+      // Volta para a lista, recarregada: a diferença pode ter mudado.
+      setDiaFechadoData(null);
+      abrirDiasFechados();
+    } else {
+      setOverlay(null);
+    }
   }
 
   function confirmarFechamento(quebra) {
@@ -298,16 +358,12 @@ export default function App() {
       });
   }
 
-  async function verResumoDeDia(data) {
-    try {
-      const d = await dados.carregarDia(data);
-      if (d) {
-        setResumoDe(d);
-        setOverlay("resumo");
-      }
-    } catch (erroResumo) {
-      aoFalhar(erroResumo);
-    }
+  // Resumo de um dia fechado: acompanha o documento ao vivo (efeito acima),
+  // para as correções do gestor aparecerem na hora.
+  function verResumoDeDia(data) {
+    setResumoDe(null);
+    setDiaFechadoData(data);
+    setOverlay("resumo");
   }
 
   function salvarMateriais(lista) {
@@ -406,7 +462,7 @@ export default function App() {
   }
 
   // No dia de hoje os dois perfis editam/excluem (sempre com confirmação);
-  // dia fechado é somente leitura.
+  // dia fechado só o gestor corrige, pelo resumo em "Dias fechados".
   const tela =
     perfil === "dono" ? (
       <TelaDono
@@ -420,6 +476,7 @@ export default function App() {
         onExcluir={excluirMovimentacao}
         onAbrirFechamento={() => setOverlay("fechamento")}
         onAbrirResumo={() => {
+          setDiaFechadoData(null);
           setResumoDe(diaAberto);
           setOverlay("resumo");
         }}
@@ -491,7 +548,58 @@ export default function App() {
       {overlay === "fechamento" && (
         <FechamentoDia dia={diaAberto} onFechar={confirmarFechamento} onVoltar={() => setOverlay(null)} />
       )}
-      {overlay === "resumo" && <ResumoDia dia={resumoDe} onVoltar={() => setOverlay(null)} />}
+      {overlay === "resumo" && !resumoDe && (
+        <div className="overlay">
+          <div className="overlay-header">
+            <button className="btn-voltar" onClick={fecharResumo}>
+              ← Voltar
+            </button>
+            <p className="overlay-titulo">Resumo do dia</p>
+          </div>
+          <div className="overlay-corpo">
+            <p className="dica">Buscando o dia…</p>
+          </div>
+        </div>
+      )}
+      {overlay === "resumo" && resumoDe && (
+        <ResumoDia
+          dia={resumoDe}
+          onVoltar={fecharResumo}
+          // Só o gestor corrige dia fechado (sem reabrir).
+          correcao={
+            perfil === "dono" && diaFechadoData
+              ? {
+                  onIncluir: () => setOverlay("incluirFechado"),
+                  onCorrigirContagem: () => setOverlay("corrigirContagem"),
+                  onEditar: (m) => iniciarEdicao(m, diaFechadoData),
+                  onExcluir: (id) => excluirMovimentacao(id, diaFechadoData),
+                }
+              : null
+          }
+        />
+      )}
+      {overlay === "incluirFechado" && diaFechadoData && (
+        <IncluirLancamento
+          data={diaFechadoData}
+          materiais={materiais.materiais}
+          contatos={listaContatos}
+          onCompra={incluirNoDiaFechado(adicionarCompra)}
+          onVenda={incluirNoDiaFechado(adicionarVenda)}
+          onOutra={incluirNoDiaFechado(adicionarOutra)}
+          onVoltar={() => setOverlay("resumo")}
+        />
+      )}
+      {overlay === "corrigirContagem" && diaFechadoData && resumoDe && (
+        <FechamentoDia
+          dia={resumoDe}
+          quebraInicial={resumoDe.quebraDeCaixa}
+          titulo="Corrigir contagem"
+          rotuloBotao="✔ SALVAR CONTAGEM"
+          dica="A grade já vem com a contagem do fechamento. Ajuste o que estiver errado; o dia continua fechado."
+          onFechar={salvarContagemCorrigida}
+          onVoltar={() => setOverlay("resumo")}
+        />
+      )}
       {overlay === "editar" && editando && (
         <div className="overlay">
           <div className="overlay-header">

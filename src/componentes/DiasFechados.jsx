@@ -1,5 +1,6 @@
 // Lista de dias fechados (data + diferença). O dia inteiro é o alvo de toque
-// pra abrir o resumo. Dia fechado não reabre: é registro definitivo.
+// pra abrir o resumo. Dia fechado não reabre, mas o gestor pode corrigi-lo
+// pelo resumo (lançamentos e contagem).
 import { centavosParaReal, formatarData } from "../dia";
 
 export default function DiasFechados({ dias, onAbrir, onVoltar }) {

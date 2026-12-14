@@ -10,7 +10,7 @@ Glossário do domínio do controle de caixa e da coleta do shopping da reciclage
 
 ## Pessoas e papéis
 
-- **Gestor** (também chamado de **Admin** ou **Dono**): gerencia o negócio. Registra o **fundo de caixa**, faz o **fechamento do dia**, define o **fundo do dia seguinte**, administra o **catálogo de materiais**, os **contatos**, a **coleta do shopping** e corrige registros do **dia aberto**. No protótipo, **dia fechado fica fechado**; reabertura fica para depois. Mantém também o **backup de dados**.
+- **Gestor** (também chamado de **Admin** ou **Dono**): gerencia o negócio. Registra o **fundo de caixa**, faz o **fechamento do dia**, define o **fundo do dia seguinte**, administra o **catálogo de materiais**, os **contatos**, a **coleta do shopping** e corrige registros do **dia aberto**. Também faz a **correção de dia fechado**: sem reabrir o dia, pode incluir, editar e excluir movimentações e corrigir a contagem. Mantém também o **backup de dados**.
 - **Funcionário(a)**: registra **compras**, **vendas** e **outras movimentações** do dia, consulta o **histórico** e pode **editar ou excluir** movimentações do **dia de hoje**, sempre com confirmação. De dias anteriores, só visualiza.
 - **Catador**: pessoa que traz material para o galpão. Pode ser escolhido na **compra**.
 - **Cliente**: pessoa ou empresa que compra material do galpão. Pode ser escolhido na **venda**.
@@ -28,7 +28,8 @@ Glossário do domínio do controle de caixa e da coleta do shopping da reciclage
 - **Contagem física**: dinheiro efetivamente contado na bolsa no fechamento, registrado por **quebra de caixa** (quantidade por cédula/moeda). O total é calculado a partir da quebra.
 - **Cédulas e moedas**: as cédulas são de R$ 100, 50, 20, 10, 5 e 2; as moedas de R$ 1, 0,50, 0,25, 0,10 e 0,05. Mesma lista usada na **quebra de caixa**.
 - **Sobra / Falta**: diferença entre a **contagem física** e o **saldo esperado**. Sobra quando contado > esperado; falta quando contado < esperado.
-- **Fechamento do dia**: ato do gestor ao fim do dia — registra a **quebra de caixa** e calcula a diferença (**sobra/falta**). Em seguida, o gestor define o **fundo do próximo dia**, já preenchido com a contagem final e ajustável. No protótipo, o dia fechado fica fechado; não há reabertura.
+- **Fechamento do dia**: ato do gestor ao fim do dia — registra a **quebra de caixa** e calcula a diferença (**sobra/falta**). Em seguida, o gestor define o **fundo do próximo dia**, já preenchido com a contagem final e ajustável. O dia fechado não reabre; erros são acertados pela **correção de dia fechado**.
+- **Correção de dia fechado**: ato exclusivo do gestor sobre um dia já fechado — incluir, editar ou excluir movimentações e corrigir a **contagem física**. O dia continua fechado, a **sobra/falta** é recalculada e fica registrado quem fez a última correção e quando.
 - **Resumo do dia**: o que substitui a planilha — fundo de caixa, movimentações (compras, vendas, outras), contagem física, diferença e totais por material.
 
 ## Relatórios

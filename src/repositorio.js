@@ -86,6 +86,8 @@ function diaParaDoc(dia) {
     abertoPor: d.abertoPor ?? null,
     fechadoEm: d.fechadoEm ?? null,
     fechadoPor: d.fechadoPor ?? null,
+    corrigidoEm: d.corrigidoEm ?? null,
+    corrigidoPor: d.corrigidoPor ?? null,
   };
 }
 
@@ -242,17 +244,48 @@ export async function abrirDia(dia) {
   await lote.commit();
 }
 
+// Correção de dia fechado (só o gestor): o dia continua fechado, e fica
+// registrado no próprio documento quem fez a última correção e quando. As
+// regras do Firestore só deixam o funcionário mexer em "movimentacoes", então
+// esses campos extras garantem, no servidor, que a correção é do gestor.
+function camposDeCorrecao(correcaoPor) {
+  if (!correcaoPor) return [];
+  return ["corrigidoEm", agoraISO(), "corrigidoPor", correcaoPor];
+}
+
 // Um lançamento novo entra como campo do mapa — não reescreve os outros.
-export async function adicionarMovimentacao(data, mov) {
-  await updateDoc(doc(db, "dias", data), new FieldPath("movimentacoes", mov.id), mov);
+// Com { correcaoPor }, é um lançamento incluído pelo gestor num dia fechado.
+export async function adicionarMovimentacao(data, mov, { correcaoPor } = {}) {
+  await updateDoc(
+    doc(db, "dias", data),
+    new FieldPath("movimentacoes", mov.id),
+    mov,
+    ...camposDeCorrecao(correcaoPor),
+  );
 }
 
-export async function substituirMovimentacao(data, mov) {
-  await updateDoc(doc(db, "dias", data), new FieldPath("movimentacoes", mov.id), mov);
+export async function substituirMovimentacao(data, mov, { correcaoPor } = {}) {
+  await updateDoc(
+    doc(db, "dias", data),
+    new FieldPath("movimentacoes", mov.id),
+    mov,
+    ...camposDeCorrecao(correcaoPor),
+  );
 }
 
-export async function removerMovimentacao(data, id) {
-  await updateDoc(doc(db, "dias", data), new FieldPath("movimentacoes", id), deleteField());
+export async function removerMovimentacao(data, id, { correcaoPor } = {}) {
+  await updateDoc(
+    doc(db, "dias", data),
+    new FieldPath("movimentacoes", id),
+    deleteField(),
+    ...camposDeCorrecao(correcaoPor),
+  );
+}
+
+// Gestor corrige a contagem física (quebra de caixa) de um dia já fechado.
+// Sobra/falta é derivada, então se ajusta sozinha na leitura.
+export async function corrigirContagemFechamento(data, quebra, por) {
+  await updateDoc(doc(db, "dias", data), "quebraDeCaixa", quebra, ...camposDeCorrecao(por));
 }
 
 export async function fecharDia(dia, quebra, por) {

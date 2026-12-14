@@ -1,11 +1,15 @@
 // Resumo do dia + "📋 Copiar texto" (clipboard com fallback execCommand) e os
 // PDFs (do dia e, quando fechado, o relatório de fechamento com as contagens).
 // Texto gerado por gerarTextoResumo — formato pronto pro WhatsApp.
+// Dia fechado + gestor: recebe `correcao` e mostra a seção de correção
+// (incluir, editar, excluir lançamento e corrigir a contagem). O dia continua
+// fechado; a sobra/falta é recalculada a cada correção.
 import { useState } from "react";
-import { centavosParaReal, gerarTextoResumo, pessoasDoDia, recalcular } from "../dia";
+import { centavosParaReal, gerarTextoResumo, nomeDeQuemFez, pessoasDoDia, recalcular } from "../dia";
 import { gerarPdfDia, gerarPdfFechamento } from "../pdf";
+import HistoricoDia from "./HistoricoDia";
 
-export default function ResumoDia({ dia, onVoltar }) {
+export default function ResumoDia({ dia, onVoltar, correcao = null }) {
   const texto = gerarTextoResumo(dia);
   const r = recalcular(dia);
   const fechado = r.quebraDeCaixa != null;
@@ -97,6 +101,24 @@ export default function ResumoDia({ dia, onVoltar }) {
           O PDF é salvo nos arquivos do aparelho.
           {fechado ? " O relatório de fechamento inclui a contagem das cédulas e moedas." : ""}
         </p>
+
+        {correcao && (
+          <>
+            <h2 className="tela-titulo">Corrigir dia fechado</h2>
+            <p className="dica">
+              O dia continua fechado. Cada correção recalcula a sobra/falta e fica registrada com o seu nome.
+              {r.corrigidoEm &&
+                ` Última correção: ${new Date(r.corrigidoEm).toLocaleString("pt-BR")} por ${nomeDeQuemFez(r.corrigidoPor) || "—"}.`}
+            </p>
+            <button className="btn btn-secondary" onClick={correcao.onIncluir}>
+              ➕ Incluir lançamento
+            </button>
+            <button className="btn btn-secondary" onClick={correcao.onCorrigirContagem}>
+              🧮 Corrigir contagem
+            </button>
+            <HistoricoDia dia={r} onEditar={correcao.onEditar} onExcluir={correcao.onExcluir} />
+          </>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 // Histórico do dia (mais novo primeiro), compartilhado entre funcionário e gestor.
 // Regra do plano: no dia de hoje os dois perfis podem editar e excluir, sempre
-// com confirmação. Dia fechado é somente leitura (não passa por aqui).
+// com confirmação. Dia fechado: só o gestor corrige, pelo resumo do dia.
 import { useState } from "react";
 import {
   centavosParaReal,
