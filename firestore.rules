@@ -10,10 +10,14 @@ rules_version = '2';
 //    shopping, backup nem criar contas.
 //
 // O funcionário pode:
-//  - abrir o dia (altera só diaAberto/fundoProximoDia em meta/geral);
-//  - lançar, editar e excluir movimentações (altera só "movimentacoes" no dia).
-// Um lançamento feito offline e sincronizado depois do fechamento ainda é
-// aceito, porque só toca no campo "movimentacoes".
+//  - abrir o dia (cria o dia aberto e aponta meta/geral para ele);
+//  - no dia ABERTO: lançar, editar e excluir movimentações, uma por gravação e
+//    sempre com o próprio nome;
+//  - no dia FECHADO: só incluir. É o que deixa entrar um lançamento feito sem
+//    internet que sincronizou depois do fechamento.
+// Excluir é marcar (excluidoEm/excluidoPor): o funcionário nunca apaga nada.
+// Na edição e na exclusão o app diz em "ultimaMov" qual lançamento mudou,
+// porque as regras não conseguem tirar um id de dentro de um conjunto.
 //
 // Dia fechado: o gestor pode corrigi-lo sem reabrir — incluir, editar e
 // excluir movimentações e corrigir a contagem (quebraDeCaixa). Cada correção
@@ -37,6 +41,114 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
     }
 
+    // O nome gravado tem de ser o de quem está logado (o app usa o nome do
+    // cadastro ou, se não houver, o e-mail).
+    function ehMeuNome(n) {
+      let eu = get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+      return n is string && n.size() > 0
+        && (n == eu.get('nome', '') || n == eu.get('email', ''));
+    }
+
+    // Dinheiro: centavos inteiros, de zero a R$ 1 milhão.
+    function centavosOk(v) {
+      return v is int && v >= 0 && v <= 100000000;
+    }
+
+    function textoOk(v, maximo) {
+      return v is string && v.size() > 0 && v.size() <= maximo;
+    }
+
+    function itensOk(m) {
+      return m.itens is list && m.itens.size() > 0 && m.itens.size() <= 100
+        && centavosOk(m.totalCentavos)
+        && (m.pessoa == null || textoOk(m.pessoa, 200));
+    }
+
+    function movimentacaoOk(m, id) {
+      return m is map && m.id == id
+        && textoOk(m.timestamp, 40)
+        && m.keys().hasOnly(['id', 'tipo', 'registradoPor', 'timestamp', 'pessoa', 'itens',
+          'totalCentavos', 'ajusteTotalCentavos', 'direcao', 'descricao', 'valorCentavos',
+          'alteradoEm', 'alteradoPor'])
+        && ((m.tipo == 'compra' && itensOk(m))
+          || (m.tipo == 'venda' && itensOk(m) && m.ajusteTotalCentavos is int)
+          || (m.tipo == 'outra' && m.direcao in ['entrada', 'saida']
+            && textoOk(m.descricao, 500) && centavosOk(m.valorCentavos)));
+    }
+
+    // Lançamento novo: exatamente um, e nenhum outro tocado.
+    function incluiMovimentacao() {
+      let antes = resource.data.get('movimentacoes', {});
+      let depois = request.resource.data.movimentacoes;
+      let mudou = depois.diff(antes);
+      let id = depois.keys().removeAll(antes.keys())[0];
+      return alteraSomente(['movimentacoes'])
+        && mudou.affectedKeys().size() == 1
+        && mudou.addedKeys().size() == 1
+        && movimentacaoOk(depois[id], id)
+        && !('alteradoEm' in depois[id]) && !('alteradoPor' in depois[id])
+        && ehMeuNome(depois[id].registradoPor);
+    }
+
+    function editaMovimentacao(antes, depois, id) {
+      let campos = depois.diff(antes).affectedKeys();
+      return campos.hasOnly(['pessoa', 'itens', 'totalCentavos', 'ajusteTotalCentavos',
+          'direcao', 'descricao', 'valorCentavos', 'alteradoEm', 'alteradoPor'])
+        && campos.hasAny(['alteradoEm'])
+        && movimentacaoOk(depois, id)
+        && textoOk(depois.alteradoEm, 40)
+        && ehMeuNome(depois.alteradoPor);
+    }
+
+    function marcaExclusao(antes, depois) {
+      let campos = depois.diff(antes).affectedKeys();
+      return campos.hasOnly(['excluidoEm', 'excluidoPor'])
+        && textoOk(depois.excluidoEm, 40)
+        && ehMeuNome(depois.excluidoPor);
+    }
+
+    // Edição ou exclusão de um lançamento que existe e ainda não foi excluído.
+    function mudaMovimentacao() {
+      let id = request.resource.data.ultimaMov;
+      let antes = resource.data.movimentacoes;
+      let depois = request.resource.data.movimentacoes;
+      return resource.data.status == 'aberto'
+        && alteraSomente(['movimentacoes', 'ultimaMov'])
+        && depois.diff(antes).affectedKeys().hasOnly([id])
+        && id in antes && id in depois
+        && !('excluidoEm' in antes[id])
+        && (editaMovimentacao(antes[id], depois[id], id) || marcaExclusao(antes[id], depois[id]));
+    }
+
+    // Abertura: dia vazio, aberto, com data perto de hoje. A folga de 30 dias
+    // cobre um aparelho que abriu o dia sem internet e demorou a sincronizar.
+    function abreDia(data) {
+      let d = request.resource.data;
+      let quando = timestamp.date(int(data[0:4]), int(data[5:7]), int(data[8:10]));
+      return data.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.data == data
+        && quando > request.time - duration.value(30, 'd')
+        && quando < request.time + duration.value(1, 'd')
+        && d.keys().hasOnly(['version', 'data', 'status', 'perfilAbertura',
+          'caixaInicialCentavos', 'quebraInicial', 'quebraDeCaixa', 'abertoEm', 'abertoPor',
+          'fechadoEm', 'fechadoPor'])
+        && d.status == 'aberto'
+        && centavosOk(d.caixaInicialCentavos)
+        && d.quebraDeCaixa == null && d.fechadoEm == null && d.fechadoPor == null
+        && ehMeuNome(d.abertoPor);
+    }
+
+    // Só vale junto com a abertura: sai de "nenhum dia aberto" para um dia que
+    // existe e está aberto, e o fundo transferido é consumido (nunca definido).
+    function apontaDiaAberto() {
+      let d = request.resource.data;
+      return alteraSomente(['diaAberto', 'fundoProximoDia'])
+        && resource.data.get('diaAberto', null) == null
+        && d.diaAberto is string
+        && d.get('fundoProximoDia', null) == null
+        && getAfter(/databases/$(database)/documents/dias/$(d.diaAberto)).data.status == 'aberto';
+    }
+
     // Contas. Cada pessoa lê o próprio documento (para saber o papel ao
     // entrar) e o gestor lê todos. Criar/alterar/apagar: só gestor.
     match /usuarios/{uid} {
@@ -45,21 +157,22 @@ service cloud.firestore {
     }
 
     // Estado geral: qual dia está aberto, saldo remanescente e lista de dias
-    // fechados. O funcionário só pode mexer nas duas chaves do ciclo do dia.
+    // fechados. O funcionário só mexe aqui ao abrir o dia.
     match /meta/{docId} {
       allow read: if temAcesso();
       allow create, delete: if ehAdmin();
       allow update: if ehAdmin()
-        || (temAcesso() && alteraSomente(['diaAberto', 'fundoProximoDia']));
+        || (docId == 'geral' && temAcesso() && apontaDiaAberto());
     }
 
-    // Dias. O funcionário cria o dia (abertura) e mexe só em movimentacoes;
+    // Dias. O funcionário abre o dia e mexe só em movimentacoes (ver acima);
     // fechar o dia (status, quebra, caixa inicial) e corrigir dia fechado
     // (quebra, corrigidoEm/corrigidoPor) é só do gestor.
     match /dias/{data} {
       allow read: if temAcesso();
-      allow create: if temAcesso();
-      allow update: if ehAdmin() || (temAcesso() && alteraSomente(['movimentacoes']));
+      allow create: if ehAdmin() || (temAcesso() && abreDia(data));
+      allow update: if ehAdmin()
+        || (temAcesso() && (incluiMovimentacao() || mudaMovimentacao()));
       allow delete: if ehAdmin();
     }
 

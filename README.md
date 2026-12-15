@@ -18,6 +18,7 @@ app **funciona sem internet** depois do primeiro acesso de cada aparelho.
 | `npm run build` | gera `dist/` (estático, pronto pra hospedar) |
 | `npm run preview` | serve o `dist/` como em produção |
 | `npm run preview:tablet` | idem, exposto na rede local |
+| `npm run test:regras` | testa `firestore.rules` no emulador local (precisa de Java 21 no PATH e do Firebase CLI) |
 | `npm run lint` | eslint (hoje acusa `react/prop-types` no repo inteiro) |
 
 ## Quem entra e o que vê
@@ -28,7 +29,16 @@ app **funciona sem internet** depois do primeiro acesso de cada aparelho.
   funcionário usa a tela simples; no modo gestor tem tudo: fechar o dia,
   materiais, coletas do shopping, contatos, usuários, backup e dias fechados.
 
-O nome de quem lançou, editou ou fechou fica gravado em cada registro.
+O nome de quem lançou, editou, excluiu ou fechou fica gravado em cada registro,
+e o banco confere se é o nome de quem está logado.
+
+**Excluir não apaga.** O lançamento deixa de contar no caixa, mas o gestor
+continua vendo o que foi excluído, por quem e quando, no fechamento e no resumo
+do dia.
+
+**Aparelho compartilhado:** entre com uma conta de funcionário. Se o gestor
+deixar a própria conta no modo funcionário, voltar ao modo gestor pede a senha
+(e internet), mas isso trava só a tela: a sessão continua sendo a do gestor.
 
 ## Primeira configuração (uma vez, no console do Firebase)
 
@@ -51,9 +61,14 @@ Regras de acesso em `firestore.rules`. Publicar as regras **é obrigatório**
 antes de usar o app:
 
 ```bash
-firebase deploy --only firestore:rules
 firebase deploy --only hosting
+firebase deploy --only firestore:rules
 ```
+
+Quando a mudança mexe no app **e** nas regras, publique os dois em seguida
+(`firebase deploy --only hosting,firestore:rules`), de preferência com o caixa
+parado, e abra o app com internet em todos os aparelhos: versões diferentes do
+app e das regras podem recusar edições e exclusões do funcionário.
 
 ## Funcionamento offline
 
@@ -64,6 +79,9 @@ firebase deploy --only hosting
   topo enquanto o aparelho estiver desconectado.
 - Dias fechados/dias antigos vistos pela primeira vez ainda precisam de
   internet (ficam no cache do aparelho depois).
+- Se o dia for fechado antes de um aparelho sem internet sincronizar, os
+  lançamentos **novos** dele entram no dia fechado, mas edições e exclusões são
+  recusadas: o gestor corrige pelo dia fechado.
 - Cada lançamento é gravado como um campo próprio no banco: duas pessoas
   lançando offline ao mesmo tempo não apagam um o lançamento do outro. Se as
   duas mexerem na mesma movimentação (ou fecharem o dia juntas), vale a última

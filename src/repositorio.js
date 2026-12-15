@@ -61,11 +61,15 @@ function mapaParaLista(mapa) {
 }
 
 // Documento dias/{data} (mapa) → dia como a tela conhece (lista + derivados).
+// Os lançamentos excluídos saem de `movimentacoes` (não contam em saldo, totais
+// nem relatórios) e vão para `excluidas`, que o gestor vê no resumo.
 export function docParaDia(data, bruto) {
+  const todas = mapaParaLista(bruto?.movimentacoes);
   const base = {
     ...bruto,
     data: bruto?.data || data,
-    movimentacoes: mapaParaLista(bruto?.movimentacoes),
+    movimentacoes: todas.filter((m) => !m.excluidoEm),
+    excluidas: todas.filter((m) => m.excluidoEm),
   };
   return recalcular(base);
 }
@@ -80,7 +84,7 @@ function diaParaDoc(dia) {
     perfilAbertura: d.perfilAbertura ?? null,
     caixaInicialCentavos: d.caixaInicialCentavos ?? 0,
     quebraInicial: d.quebraInicial ?? null,
-    movimentacoes: listaParaMapa(d.movimentacoes),
+    movimentacoes: listaParaMapa([...d.movimentacoes, ...(d.excluidas || [])]),
     quebraDeCaixa: d.quebraDeCaixa ?? null,
     abertoEm: d.abertoEm ?? null,
     abertoPor: d.abertoPor ?? null,
@@ -246,8 +250,8 @@ export async function abrirDia(dia) {
 
 // Correção de dia fechado (só o gestor): o dia continua fechado, e fica
 // registrado no próprio documento quem fez a última correção e quando. As
-// regras do Firestore só deixam o funcionário mexer em "movimentacoes", então
-// esses campos extras garantem, no servidor, que a correção é do gestor.
+// regras do Firestore não deixam o funcionário gravar esses campos nem editar
+// ou excluir em dia fechado: no servidor, a correção é só do gestor.
 function camposDeCorrecao(correcaoPor) {
   if (!correcaoPor) return [];
   return ["corrigidoEm", agoraISO(), "corrigidoPor", correcaoPor];
@@ -264,20 +268,29 @@ export async function adicionarMovimentacao(data, mov, { correcaoPor } = {}) {
   );
 }
 
+// `ultimaMov` diz às regras do Firestore qual lançamento está mudando.
 export async function substituirMovimentacao(data, mov, { correcaoPor } = {}) {
   await updateDoc(
     doc(db, "dias", data),
     new FieldPath("movimentacoes", mov.id),
     mov,
+    "ultimaMov",
+    mov.id,
     ...camposDeCorrecao(correcaoPor),
   );
 }
 
-export async function removerMovimentacao(data, id, { correcaoPor } = {}) {
+// Excluir não apaga: marca quem excluiu e quando. O lançamento deixa de contar
+// no caixa, mas o gestor continua vendo (dia.excluidas).
+export async function excluirMovimentacao(data, id, por, { correcaoPor } = {}) {
   await updateDoc(
     doc(db, "dias", data),
-    new FieldPath("movimentacoes", id),
-    deleteField(),
+    new FieldPath("movimentacoes", id, "excluidoEm"),
+    agoraISO(),
+    new FieldPath("movimentacoes", id, "excluidoPor"),
+    por,
+    "ultimaMov",
+    id,
     ...camposDeCorrecao(correcaoPor),
   );
 }

@@ -314,6 +314,7 @@ function normalizarMov(m) {
 
 export function recalcular(dia) {
   const novo = { ...dia, movimentacoes: dia.movimentacoes.map(normalizarMov) };
+  if (dia.excluidas) novo.excluidas = dia.excluidas.map(normalizarMov);
   novo.saldoEsperadoCentavos = calcularSaldoEsperado(novo);
   if (novo.quebraDeCaixa) {
     novo.quebraDeCaixa = {

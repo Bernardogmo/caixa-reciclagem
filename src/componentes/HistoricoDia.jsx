@@ -97,7 +97,9 @@ export default function HistoricoDia({ dia, onEditar, onExcluir }) {
               </div>
             </div>
           </div>
-          <p className="dica">Essa ação não pode ser desfeita.</p>
+          <p className="dica">
+            O lançamento deixa de contar no caixa, e o gestor continua vendo o que foi excluído e por quem.
+          </p>
         </ModalConfirmar>
       )}
     </div>

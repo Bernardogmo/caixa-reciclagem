@@ -10,6 +10,7 @@ import {
   quantidadesVazias,
   quebraDeQuantidades,
 } from "../dia";
+import LancamentosExcluidos from "./LancamentosExcluidos";
 import QuebraDeCaixa from "./QuebraDeCaixa";
 
 const DICA_FECHAMENTO =
@@ -73,6 +74,8 @@ export default function FechamentoDia({
         </div>
 
         <p className="dica">Sobra: tem mais do que deveria. Falta: tem menos.</p>
+
+        <LancamentosExcluidos excluidas={dia.excluidas} />
 
         <button className="btn btn-success" onClick={() => onFechar(quebra)}>
           {rotuloBotao}

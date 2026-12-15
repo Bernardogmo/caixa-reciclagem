@@ -8,6 +8,7 @@ import { useState } from "react";
 import { centavosParaReal, gerarTextoResumo, nomeDeQuemFez, pessoasDoDia, recalcular } from "../dia";
 import { gerarPdfDia, gerarPdfFechamento } from "../pdf";
 import HistoricoDia from "./HistoricoDia";
+import LancamentosExcluidos from "./LancamentosExcluidos";
 
 export default function ResumoDia({ dia, onVoltar, correcao = null }) {
   const texto = gerarTextoResumo(dia);
@@ -81,6 +82,8 @@ export default function ResumoDia({ dia, onVoltar, correcao = null }) {
             ))}
           </div>
         ))}
+
+        <LancamentosExcluidos excluidas={r.excluidas} />
 
         <pre className="resumo-texto">{texto}</pre>
         <p className="dica">Toque em &apos;Copiar texto&apos; para enviar o resumo do dia pelo WhatsApp.</p>

@@ -12,9 +12,11 @@
 import { deleteApp, initializeApp } from "firebase/app";
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   getAuth,
   inMemoryPersistence,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
@@ -77,6 +79,40 @@ export async function entrar(email, senha) {
 
 export async function sair() {
   await signOut(auth);
+  try {
+    localStorage.removeItem(CHAVE_TRAVA_GESTOR);
+  } catch {
+    // sem localStorage não há trava para tirar
+  }
+}
+
+// ------------------------------------------------------- trava do modo gestor
+// Quando o gestor deixa o aparelho no modo funcionário, voltar ao modo gestor
+// passa a pedir a senha (até sair da conta). É uma trava de TELA: a sessão
+// continua sendo a do gestor. Num aparelho compartilhado, o mais seguro é
+// entrar com uma conta de funcionário.
+const CHAVE_TRAVA_GESTOR = "app:travaGestor";
+
+export function travarModoGestor(uid) {
+  try {
+    localStorage.setItem(CHAVE_TRAVA_GESTOR, uid);
+  } catch (erro) {
+    console.warn("Não deu para travar o modo gestor:", erro);
+  }
+}
+
+export function modoGestorTravado(uid) {
+  try {
+    return localStorage.getItem(CHAVE_TRAVA_GESTOR) === uid;
+  } catch {
+    return false;
+  }
+}
+
+// Confere a senha da conta logada no Firebase (precisa de internet).
+export async function confirmarSenha(senha) {
+  const usuario = auth.currentUser;
+  await reauthenticateWithCredential(usuario, EmailAuthProvider.credential(usuario.email, senha));
 }
 
 export async function recuperarSenha(email) {

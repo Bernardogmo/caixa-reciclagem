@@ -21,6 +21,8 @@ Glossário do domínio do controle de caixa e da coleta do shopping da reciclage
 - **Venda**: negócio de saída de material, com o **valor** combinado (obrigatório), **descrição do que foi vendido** e **peso** opcionais, e **comprador** opcional. **Entra** no caixa.
 - **Outra movimentação**: entrada ou saída de dinheiro por outros fins (frete, insumos, pagamentos, devoluções, retiradas e aportes…), com descrição livre **obrigatória**.
 
+- **Lançamento excluído**: movimentação retirada do caixa por alguém. Deixa de contar em saldo, totais e relatórios, mas nunca some: o gestor continua vendo o que era, quem excluiu e quando.
+
 ## Caixa e conferência
 
 - **Fundo de caixa** (termo antigo: **caixa inicial**): dinheiro em espécie deixado no início do dia, contado por **quebra de caixa** — a mesma contagem por cédula e moeda do fechamento. É sempre registrado pelo gestor e **nunca informado como um total digitado**: só vale a contagem por cédula e moeda. Dinheiro colocado ou retirado durante o dia entra como **outra movimentação**. O fundo do dia seguinte é definido depois do **fechamento do dia**, numa tela já preenchida com as quantidades contadas, que o gestor pode ajustar.

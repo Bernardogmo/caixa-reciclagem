@@ -9,7 +9,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "preview:tablet": "vite preview --host"
+    "preview:tablet": "vite preview --host",
+    "test:regras": "firebase emulators:exec --only firestore --project demo-caixa \"node scratch/test-regras.mjs\""
   },
   "dependencies": {
     "firebase": "^11.3.1",

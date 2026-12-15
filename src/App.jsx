@@ -23,7 +23,13 @@ import * as dados from "./repositorio";
 import { criarColetas, mesAtualISO, novoMes, recalcularMes } from "./shopping";
 import { comIdsUnicos, contatosOrdenados } from "./contatos";
 import { MATERIAIS_PADRAO } from "./materiais";
-import { observarMeuUsuario, observarSessao, sair as sairConta } from "./usuarios";
+import {
+  modoGestorTravado,
+  observarMeuUsuario,
+  observarSessao,
+  sair as sairConta,
+  travarModoGestor,
+} from "./usuarios";
 import { resumoDadosAntigos, temDadosAntigos } from "./migracao";
 import Login from "./componentes/Login";
 import SeletorModo from "./componentes/SeletorModo";
@@ -116,6 +122,10 @@ export default function App() {
 
   function aoFalhar(erroBanco) {
     console.error("Erro no banco:", erroBanco);
+    if (erroBanco?.code === "permission-denied") {
+      setErro("O banco não aceitou essa alteração. O dia pode já ter sido fechado: fale com o gestor.");
+      return;
+    }
     setErro("Não deu para falar com o banco de dados. Confira a internet e tente de novo.");
   }
 
@@ -280,7 +290,7 @@ export default function App() {
   function excluirMovimentacao(id, dataFechada = null) {
     const alvo = destino(dataFechada);
     if (!alvo) return;
-    dados.removerMovimentacao(alvo.data, id, alvo.opcoes).catch(aoFalhar);
+    dados.excluirMovimentacao(alvo.data, id, nome, alvo.opcoes).catch(aoFalhar);
   }
 
   // Edição no dia aberto (os dois perfis) ou num dia fechado (só o gestor,
@@ -414,6 +424,12 @@ export default function App() {
   }
 
   // ---- Conta ----
+  // Deixar o aparelho no modo funcionário trava a volta ao modo gestor.
+  function escolherModo(novoModo) {
+    if (novoModo === "funcionario") travarModoGestor(uid);
+    setModo(novoModo);
+  }
+
   function sairDaConta() {
     setOverlay(null);
     setModo(null);
@@ -430,7 +446,14 @@ export default function App() {
     return <MigracaoDados resumo={migracao} onPronto={() => setMigracao(null)} />;
   }
   if (!perfil) {
-    return <SeletorModo nome={usuario.nome} onEscolher={setModo} onSair={sairDaConta} />;
+    return (
+      <SeletorModo
+        nome={usuario.nome}
+        pedirSenha={modoGestorTravado(uid)}
+        onEscolher={escolherModo}
+        onSair={sairDaConta}
+      />
+    );
   }
   if (meta === undefined) return <TelaCarregando />;
   if (meta.diaAberto && !diaPronto) return <TelaCarregando />;
@@ -441,6 +464,7 @@ export default function App() {
     return (
       <div className="app">
         <AvisoSemInternet />
+        {erro && <p className="aviso-erro">{erro}</p>}
         <AberturaDia
           // Remonta a grade quando o fundo é definido (useState não realimenta da prop).
           key={fundoProximoDia ? fundoProximoDia.definidoEm : "sem-fundo"}
